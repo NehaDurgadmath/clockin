@@ -1,7 +1,7 @@
 /* Clockin - the screens. All data is kept inside this iPad (in the app's own storage). */
 (function () {
   'use strict';
-  var VERSION = '1.0';
+  var VERSION = '1.1';
   var PBKDF2_ITER = 150000;
   var STAFF_IDLE = 60, ADMIN_IDLE = 600;          // seconds of no touching before it logs out
   var LOGIN_RE = /^[A-Za-z0-9._-]{2,30}$/;
@@ -475,7 +475,7 @@
             h('td', {}, when, st.stale ? h('div', { 'class': 'bad small', text: 'Did not clock out? Check the Fix tab.' }) : null));
         }))));
     }
-    if (staff.length) main.appendChild(excelCard(true));
+    if (staff.length) main.appendChild(todayExcel());
     var tz = '';
     try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* ignore */ }
     var odd = tz && tz.indexOf('Australia/') !== 0;
@@ -492,27 +492,44 @@
   function tabHours(main) {
     var db = S.db, rg = currentRange();
     main.appendChild(h('h2', { text: 'Hours' }));
-    if (Core.daysBetween(rg.from, rg.to) <= 1500 && db.users.some(function (u) { return u.role === 'staff' && u.active; })) main.appendChild(excelCard(false));
     function go(from, to) { S.range = { from: from, to: to }; renderAdmin(); }
     var from = h('input', { type: 'date', id: 'hr-from', value: rg.from, 'aria-label': 'From' });
     var to = h('input', { type: 'date', id: 'hr-to', value: rg.to, 'aria-label': 'To' });
-    main.appendChild(h('div', { 'class': 'toolbar' },
-      h('button', { 'class': 'btn', type: 'button', id: 'hr-prev', text: '◀ Earlier fortnight', onclick: function () {
-        var p = Core.payPeriod(db.settings.payStart, Core.addDays(rg.from, -1), 0); go(p[0], p[1]); } }),
-      h('button', { 'class': 'btn', type: 'button', id: 'hr-this', text: 'This fortnight', onclick: function () {
-        var p = Core.payPeriod(db.settings.payStart, Core.today(), 0); go(p[0], p[1]); } }),
-      h('button', { 'class': 'btn', type: 'button', id: 'hr-next', text: 'Later fortnight ▶', onclick: function () {
-        var p = Core.payPeriod(db.settings.payStart, Core.addDays(rg.to, 1), 0); go(p[0], p[1]); } })));
-    main.appendChild(h('div', { 'class': 'toolbar' },
-      h('label', { 'class': 'inline' }, 'From ', from), h('label', { 'class': 'inline' }, 'To ', to),
-      h('button', { 'class': 'btn', type: 'button', id: 'hr-show', text: 'Show', onclick: function () {
-        if (!Core.parseKey(from.value) || !Core.parseKey(to.value) || from.value > to.value) {
-          S.flash = { kind: 'err', text: 'Please pick a "From" day that is not after the "To" day.' }; renderAdmin(); return; }
-        go(from.value, to.value); } }),
-      h('button', { 'class': 'btn', type: 'button', id: 'hr-all', text: 'Everything so far', onclick: function () {
-        var first = null;
-        db.events.forEach(function (e) { var k = Core.dayOf(e.ts); if (!first || k < first) first = k; });
-        go(first || Core.today(), Core.today()); } })));
+    function pickedRange() {
+      if (!Core.parseKey(from.value) || !Core.parseKey(to.value) || from.value > to.value) {
+        S.flash = { kind: 'err', text: 'Please pick a "From" day that is not after the "To" day.' }; renderAdmin(); return null; }
+      if (Core.daysBetween(from.value, to.value) > 1500) {
+        S.flash = { kind: 'err', text: 'That is too many days at once. Please pick a shorter range.' }; renderAdmin(); return null; }
+      return { from: from.value, to: to.value };
+    }
+    var todayKey = Core.today(), ps = db.settings.payStart;
+    var firstDay = null;
+    db.events.forEach(function (e) { var k = Core.dayOf(e.ts); if (!firstDay || k < firstDay) firstDay = k; });
+    var presets = [
+      ['rg-thisweek', 'This week', Core.weekRange(todayKey, 0)],
+      ['rg-lastweek', 'Last week', Core.weekRange(todayKey, -1)],
+      ['rg-thisfn', 'This fortnight', Core.payPeriod(ps, todayKey, 0)],
+      ['rg-lastfn', 'Last fortnight', Core.payPeriod(ps, todayKey, 1)],
+      ['rg-nextfn', 'Next fortnight', Core.payPeriod(ps, todayKey, -1)],
+      ['hr-all', 'Everything so far', [firstDay || todayKey, todayKey]]];
+    var chips = presets.map(function (p) {
+      return h('button', { 'class': 'chip' + (rg.from === p[2][0] && rg.to === p[2][1] ? ' on' : ''), type: 'button', id: p[0], text: p[1],
+        onclick: function () { go(p[2][0], p[2][1]); } });
+    });
+    var touch = canShareFiles();
+    var dlBtns = [h('button', { 'class': 'btn excel', type: 'button', id: 'dl-excel', text: 'Download Excel', onclick: function () {
+      var r = pickedRange(); if (!r) return; S.range = r; exportExcel(touch, r); } })];
+    if (touch) dlBtns.push(h('button', { 'class': 'link small', type: 'button', id: 'dl-plain', text: 'Download instead', onclick: function () {
+      var r = pickedRange(); if (!r) return; S.range = r; exportExcel(false, r); } }));
+    main.appendChild(h('div', { 'class': 'excelbox' },
+      h('div', { 'class': 'what' }, h('b', { text: 'Download Excel' }),
+        h('span', { text: 'Pick the days, then tap the green button.' + (touch ? ' Then choose "Save to Files".' : '') })),
+      h('div', { 'class': 'chips' }, chips),
+      h('div', { 'class': 'datesrow' },
+        h('label', { 'class': 'inline' }, 'From ', from), h('label', { 'class': 'inline' }, 'To ', to),
+        h('button', { 'class': 'btn small', type: 'button', id: 'hr-show', text: 'Show on screen', onclick: function () {
+          var r = pickedRange(); if (r) go(r.from, r.to); } })),
+      h('div', { 'class': 'btns' }, dlBtns)));
 
     if (Core.daysBetween(rg.from, rg.to) > 1500) { main.appendChild(h('p', { 'class': 'bad', text: 'That is too many days at once. Please pick a shorter range.' })); return; }
     var groups = Core.timesheet(db, rg.from, rg.to, { includeAll: true });
@@ -545,16 +562,13 @@
     }
   }
 
-  /* ---- the big Excel card (top of Hours, and a shortcut on Today) */
-  function excelCard(small) {
-    var rg = currentRange(), touch = canShareFiles();
-    var id = small ? 'dl-excel-today' : 'dl-excel';
-    var btns = [h('button', { 'class': 'btn excel', type: 'button', id: id, text: 'Download Excel', onclick: function () { exportExcel(touch); } })];
-    if (touch) {
-      btns.push(h('button', { 'class': 'link small', type: 'button', id: small ? 'dl-plain-today' : 'dl-plain', text: 'Download instead', onclick: function () { exportExcel(false); } }));
-    }
-    return h('div', { 'class': 'excelcard' + (small ? ' small' : '') },
-      h('div', { 'class': 'what' }, h('b', { text: 'Excel: ' + Core.fmtDay(rg.from) + ' to ' + Core.fmtDay(rg.to) }),
+  /* ---- Excel shortcut on the Today tab (this fortnight); the full day picker is on the Hours tab */
+  function todayExcel() {
+    var p = Core.payPeriod(S.db.settings.payStart, Core.today(), 0), rg = { from: p[0], to: p[1] }, touch = canShareFiles();
+    var btns = [h('button', { 'class': 'btn excel', type: 'button', id: 'dl-excel-today', text: 'Download Excel', onclick: function () { exportExcel(touch, rg); } })];
+    btns.push(h('button', { 'class': 'link small', type: 'button', id: 'dl-choose', text: 'Choose other days', onclick: function () { S.tab = 'hours'; renderAdmin(); } }));
+    return h('div', { 'class': 'excelcard small' },
+      h('div', { 'class': 'what' }, h('b', { text: 'Excel: this fortnight (' + Core.fmtDay(rg.from) + ' to ' + Core.fmtDay(rg.to) + ')' }),
         h('span', { text: touch ? 'Tap Download Excel, then choose "Save to Files".' : 'Saves the hours file to this computer.' })),
       h('div', { 'class': 'btns' }, btns));
   }
@@ -585,8 +599,8 @@
     return plain();
   }
 
-  function exportExcel(share) {
-    var rg = currentRange();
+  function exportExcel(share, range) {
+    var rg = range || currentRange();
     var groups = Core.timesheet(S.db, rg.from, rg.to, { includeAll: true }).sort(function (a, b) { return a.user.id - b.user.id; });
     if (!groups.length) { S.flash = { kind: 'err', text: 'There is no one to put in the Excel yet.' }; renderAdmin(); return; }
     var bytes = Core.hoursWorkbook(groups, rg.from, rg.to);
@@ -728,6 +742,7 @@
       main.appendChild(h('p', { 'class': 'mut small', text: '"Stop" is for someone who left. They cannot log in any more, but their hours stay in your records.' }));
     }
     main.appendChild(addStaffForm());
+    main.appendChild(payFortnightForm());
     main.appendChild(myPasswordForm());
   }
   function toggleActive(u) {
@@ -776,6 +791,23 @@
         }).then(function (r) { S.db = r.db; S.flash = { kind: 'ok', text: who.name + ' added. Tell them their ID and password.' }; renderAdmin(); });
       }).catch(function (e) { showMsg(box, friendly(e)); });
     } }, h('h3', { text: 'Add a person' }), login, name, pw, box, h('button', { 'class': 'btn primary', type: 'submit', text: 'Add person' }));
+  }
+  function payFortnightForm() {
+    var box = msgBox();
+    var inp = h('input', { type: 'date', id: 'pf-start', value: S.db.settings.payStart, 'aria-label': 'First day of a pay fortnight' });
+    return h('form', { 'class': 'form card-in', onsubmit: function (ev) {
+      ev.preventDefault();
+      Promise.resolve().then(function () {
+        if (!Core.parseKey(inp.value)) throw new UErr('Please pick a day.');
+        return Store.change(function (db) {
+          db.settings.payStart = inp.value;
+          audit(db, actorName(), 'pay_start_changed', inp.value);
+        });
+      }).then(function (r) { S.db = r.db; S.range = null; S.flash = { kind: 'ok', text: 'Saved. Fortnights now start on ' + Core.fmtDayLong(inp.value) + ' and every 14 days after.' }; renderAdmin(); })
+        .catch(function (e) { showMsg(box, friendly(e)); });
+    } }, h('h3', { text: 'Pay fortnight' }),
+      h('p', { 'class': 'mut small', text: 'Pick the first day of any pay fortnight (for example a Monday). This is used for the "This fortnight", "Last fortnight" and "Next fortnight" buttons.' }),
+      inp, box, h('button', { 'class': 'btn primary', type: 'submit', id: 'pf-save', text: 'Save' }));
   }
   function myPasswordForm() {
     var box = msgBox();

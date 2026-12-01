@@ -122,3 +122,17 @@ ul.plain{list-style:none;padding:0;margin:0}ul.plain li{padding:5px 0}
 /* centred text links inside cards (e.g. "Not you? Log out") */
 .card>.link{display:block;margin:10px auto 0}
 .excelcard .link{padding:8px 4px 0}
+
+/* ---------- Excel day picker (top of Hours) */
+.excelbox{background:#f1f8f4;border:1px solid #bfe0cd;border-radius:20px;padding:20px;margin:6px 0 20px}
+.excelbox .what b{display:block;font-size:20px}
+.excelbox .what span{display:block;font-size:15px;color:var(--mut);margin-top:2px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 4px}
+.chip{min-height:46px;padding:8px 18px;border-radius:999px;border:1.5px solid #bfd9c9;background:#fff;font-weight:700;font-size:16px;cursor:pointer;color:#14532d}
+.chip.on{background:var(--excel);border-color:var(--excel);color:#fff}
+.datesrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0 4px}
+.datesrow .inline{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--mut)}
+.datesrow input{width:auto;min-width:176px}
+.excelbox .btns{display:flex;flex-direction:column;align-items:flex-start;margin-top:14px}
+.excelbox .btn.excel{width:100%;max-width:420px}
+@media (max-width:700px){.excelbox .btns{align-items:stretch}.excelbox .btn.excel{max-width:none}}

@@ -1,6 +1,6 @@
 /* Clockin - keeps the app files on the iPad so it opens with no internet.
    It only stores the app's own files. Your records are never sent anywhere. */
-var CACHE = 'clockin-v1-0';
+var CACHE = 'clockin-v1-1';
 var FILES = ['./', 'index.html', 'style.css', 'core.js', 'app.js', 'manifest.webmanifest',
              'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 

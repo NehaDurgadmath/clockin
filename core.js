@@ -77,6 +77,12 @@
     return Math.floor(d.getTime() / 1000);
   };
 
+  /* Weeks run Monday to Sunday. off=0 is the week that holds day k, -1 the week before, 1 the week after. */
+  Core.weekRange = function (k, off) {
+    var mon = Core.addDays(k, -Core.weekday(k) + 7 * (off || 0));
+    return [mon, Core.addDays(mon, 6)];
+  };
+
   /* Fortnights: (first day, last day) of the pay period that holds day d. back=1 is the one before. */
   Core.payPeriod = function (payStart, d, back) {
     var start0 = parseKey(payStart) ? payStart : '2026-08-10';
@@ -624,6 +630,8 @@
       'If no lunch was tapped it says "no break" and nothing is taken off.', note);
     wb.set(totalRow + 3, 1, 'Times are exact to the minute (no rounding). Red = needs checking: fix it in the app ' +
       '(Fix tab), then download again.', note);
+    wb.set(totalRow + 4, 1, 'After break is in decimal hours (it is Total Hours minus Break): 30 minutes = 0.50, ' +
+      '2 minutes = 0.03, 8 hours 30 minutes = 8.50.', note);
     wb.freeze = [firstRow, 2];
     return wb.toBytes();
   };
